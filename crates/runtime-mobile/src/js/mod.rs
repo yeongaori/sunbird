@@ -1,10 +1,11 @@
 //! The mobile share of the `phoenix` object: `phoenix.ui`, `phoenix.commands`,
-//! `phoenix.bridge` and the message box hooks.
+//! `phoenix.bridge`, `phoenix.themes` and the message box hooks.
 
 pub mod bridge;
 pub mod messages;
 pub mod mount;
 pub mod page;
+pub mod themes;
 pub mod ui;
 pub mod view;
 pub mod wire;
@@ -32,13 +33,22 @@ use crate::{
    },
 };
 
+/// A `phoenix.commands.register` call still in effect.
+pub struct Registered<'js> {
+   pub plugin:     String,
+   pub execute:    Function<'js>,
+   /// The declared `options` or `subcommands`. Mobile lists no suggestions,
+   /// so their `autocomplete` functions go unused.
+   pub declared: phoenix_runtime::js::commands::Declared<'js>,
+}
+
 /// What plugins registered with the mobile UI, kept in the runtime's userdata
 /// next to the core's registry.
 #[derive(Default)]
 pub struct Mobile<'js> {
    pub ui:            RefCell<HashMap<ContributionId, Callbacks<'js>>>,
-   /// Slash commands by lowercase name, with the plugin that registered each.
-   pub commands:      RefCell<HashMap<String, (String, Function<'js>)>>,
+   /// Slash commands by lowercase name.
+   pub commands:      RefCell<HashMap<String, Registered<'js>>>,
    /// `phoenix.messages.onEmojiPick` handlers in registration order, by id.
    pub pickers:       RefCell<Vec<(u64, String, Function<'js>)>>,
    /// `phoenix.messages.onStickerPick` handlers in registration order, by id.
@@ -78,7 +88,7 @@ pub fn unload(ctx: &Ctx<'_>, name: &str) {
    registry
       .commands
       .borrow_mut()
-      .retain(|_, (plugin, _)| plugin != name);
+      .retain(|_, registered| registered.plugin != name);
    for picker in Picker::ALL {
       let mut handlers = picker.handlers(&registry).borrow_mut();
       handlers.retain(|(_, plugin, _)| plugin != name);
